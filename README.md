@@ -15,6 +15,16 @@ of settings.
 You can also invoke the command with arguments from a keybinding that controls
 its behavior (✨ _new in v0.8.0_).
 
+## Status Bar Integration
+
+The extension displays a status bar item showing the currently selected setting group and state. The status bar item:
+
+- Shows the active setting group and its current state (e.g., "Theme: Dark")
+- Displays a count of additional active groups when multiple are selected
+- Is clickable to open the settings switcher command
+- Shows helpful tooltips with detailed information about active settings
+- Updates automatically when settings are switched
+
 ## Configuration Example
 
 The following example shows 2 groups of settings to switch:
@@ -265,13 +275,13 @@ applied, now this extension also contributes the following boolean settings.
 These settings let you know information about the groups of settings in the
 first list to select.
 
--   `"settingsSwitcher.showFileInfo"`:  
+-   `"settingsSwitcher.showFileInfo"`:
     if `true`, shows information about which `setting.json` file the group of
     settings is defined (`"workspace"` or `"user"`)
--   `"settingsSwitcher.showScopeInfo"`:  
+-   `"settingsSwitcher.showScopeInfo"`:
     if `true`, shows the [scope property](#scope-property) of the group,
     (`"local"` or `"global"`) if it is set.
--   `"settingsSwitcher.showCyclerInfo"`:  
+-   `"settingsSwitcher.showCyclerInfo"`:
     if `true`, indicates if the group has a [cycler property](#cycler-property)
     set to `true`.
 
