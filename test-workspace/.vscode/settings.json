@@ -19,6 +19,26 @@
         "**/tests": true
     },
     "settingsSwitcher.lists": {
+        "Decoration test": {
+            "original": {
+                "better-todo-tree.highlights.customHighlight": {
+                    "FIXME": {
+                        "foreground": "#AAAAAA",
+                        "iconColour": "#BBBBBB",
+                        "gutterIcon": true
+                    }
+                },
+            },
+            "modified": {
+                "better-todo-tree.highlights.customHighlight": {
+                    "FIXME": {
+                        "foreground": "#CCCCCC",
+                        "iconColour": "#DDDDDD",
+                        "gutterIcon": true
+                    }
+                },
+            }
+        },
         "Project manager wsl remote": {
             "_cycler": true,
             "_forceOverwrite": true,
@@ -190,7 +210,7 @@
         }
     },
     "editor.fontSize": 12,
-    "workbench.colorTheme": "Default Dark+",
+    "workbench.colorTheme": "Dark+",
     "editor.rulers": [
         {
             "column": 200,
@@ -238,5 +258,30 @@
         "alefragnani.project-manager": [
             "workspace"
         ]
-    }
+    },
+    "better-todo-tree.highlights.customHighlight": {
+        "TODO": {
+            "icon": "check",
+            "type": "line"
+        },
+        "FIXME": {
+            "foreground": "#AAAAAA",
+            "iconColour": "#BBBBBB",
+            "gutterIcon": true
+        }
+    },
+    "fooExtension.alerts": [
+        {
+            "id": "a",
+            "name": "unsaved File",
+            "triggerOn": "editor.close.unsaved",
+            "enabled": true
+        },
+        {
+            "id": "b",
+            "name": "failed launch",
+            "triggerOn": "debug.launch.failed",
+            "enabled": false
+        }
+    ]
 }
