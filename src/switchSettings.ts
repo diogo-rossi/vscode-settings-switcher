@@ -1,12 +1,14 @@
 // The module 'vscode' contains the VS Code extensibility API
 // Import only some of the modules from vscode
-import { ConfigurationTarget, ExtensionContext, QuickPickItem, window, workspace } from "vscode";
+import { ConfigurationTarget, ExtensionContext, QuickPickItem, window, workspace, StatusBarAlignment, StatusBarItem } from "vscode";
 import { CommandArgs, RichQuickPickItem, Setting, ToggleConfig } from "./types";
 
 const CONFIG_SECTION = "settingsSwitcher.lists";
 const JSON_INFO = "settingsSwitcher.showFileInfo";
 const SCOPE_INFO = "settingsSwitcher.showScopeInfo";
 const CYCLER_INFO = "settingsSwitcher.showCyclerInfo";
+
+let statusBarItem: StatusBarItem;
 
 export async function switchSettings(context: ExtensionContext, args: CommandArgs | undefined) {
     const config = workspace.getConfiguration();
@@ -28,7 +30,7 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
         group = majorSelection.label;
     }
 
-    if (!toggleConfig.hasOwnProperty(group)) {
+    if (!group || !toggleConfig.hasOwnProperty(group)) {
         window.showErrorMessage(`Group of settings "${group}" does not exist in setting "settingsSwitcher.lists" !`);
         return;
     }
@@ -44,7 +46,7 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
     var selection = getItemFromLabel(items, definition);
     if (!selection) {
         if (args.cycler || isCycler) {
-            selection = getNextItem(context, group, items);
+            selection = getNextItem(context, group!, items);
         } else {
             selection = await window.showQuickPick(items);
         }
@@ -54,7 +56,7 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
     selection.newState = selection.name;
 
     const { newState, store, configTarget } = selection;
-    const settings = toggleConfig[group][newState];
+    const settings = toggleConfig[group!][newState];
 
     for (const key in settings) {
         if (key === "description") continue;
@@ -94,11 +96,10 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
         store.update(name, newState);
     }
 
-    window.showInformationMessage("Updated selected settings");
+    // Update the status bar to reflect the new selection
+    updateStatusBar(context);
 
-    // Use the console to output diagnostic information (console.log) and errors (console.error)
-    // This line of code will only be executed once when your extension is activated
-    console.log('Congratulations, your extension "vscode-settings-switcher" is now active!');
+    window.showInformationMessage("Updated selected settings");
 
     // The command has been defined in the package.json file
     // Now provide the implementation of the command with registerCommand
@@ -231,5 +232,64 @@ function unProxify(val: Object): Object {
     return val;
 }
 
+export function createStatusBarItem(): StatusBarItem {
+    statusBarItem = window.createStatusBarItem(StatusBarAlignment.Right, 100);
+    statusBarItem.command = "vscode-settings-switcher.switchSettings";
+    statusBarItem.text = "$(settings-gear) Settings";
+    statusBarItem.tooltip = "Settings Switcher - Click to switch settings";
+    statusBarItem.show();
+    return statusBarItem;
+}
+
+export function updateStatusBar(context: ExtensionContext) {
+    if (!statusBarItem) {
+        return;
+    }
+
+    const config = workspace.getConfiguration();
+    const toggleConfig = config.get(CONFIG_SECTION) as ToggleConfig | undefined;
+
+    if (!toggleConfig) {
+        statusBarItem.text = "$(settings-gear) No Settings";
+        return;
+    }
+
+    const activeStates: string[] = [];
+
+    // Collect all groups with current states
+    for (const groupName in toggleConfig) {
+        const configTarget = getConfigTargetForSection(`${CONFIG_SECTION}.${groupName}`) as ConfigurationTarget;
+        const store = configTarget === ConfigurationTarget.Workspace ? context.workspaceState : context.globalState;
+        const currentState: string = store.get(groupName) || "";
+
+        if (currentState) {
+            activeStates.push(`${groupName}: ${currentState}`);
+        }
+    }
+
+    if (activeStates.length > 0) {
+        // Show first active state, with count if multiple
+        if (activeStates.length === 1) {
+            statusBarItem.text = `$(settings-gear) ${activeStates[0]}`;
+        } else {
+            statusBarItem.text = `$(settings-gear) ${activeStates[0]} (+${activeStates.length - 1})`;
+        }
+        statusBarItem.tooltip = `Settings Switcher\nActive: ${activeStates.join(', ')}\nClick to switch settings`;
+    } else {
+        // If no current state found, show available groups count
+        const groupCount = Object.keys(toggleConfig).length;
+        statusBarItem.text = `$(settings-gear) Settings (${groupCount})`;
+        statusBarItem.tooltip = `Settings Switcher\n${groupCount} group(s) available\nClick to switch settings`;
+    }
+}
+
+export function disposeStatusBar() {
+    if (statusBarItem) {
+        statusBarItem.dispose();
+    }
+}
+
 // this method is called when your extension is deactivated
-export function deactivate() {}
+export function deactivate() {
+    disposeStatusBar();
+}
