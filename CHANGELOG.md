@@ -6,6 +6,36 @@ documented in this file.
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how
 to structure this file.
 
+## [Unreleased]
+
+-   Switch presets from the command line using a VS Code URI. This makes it easy
+    to apply display presets from shell scripts or terminal shortcuts, reusing
+    the existing preset logic and scope rules. For example, switch to `home`
+    in the `Display` group on macOS:
+
+    ```sh
+    open "vscode://rossidiogo.vscode-settings-switcher/switch/Display/home"
+    ```
+
+    Or switch to `office` from PowerShell:
+
+    ```powershell
+    Start-Process "vscode://rossidiogo.vscode-settings-switcher/switch/Display/office"
+    ```
+
+    The [README](README.md#switch-from-a-shell-with-a-uri) includes preset
+    configuration and shell functions for shorter calls such as
+    `vscode-settings-switcher home` and `Set-VSCodeDisplay office`.
+    URI requests are queued and reject invalid presets or `_scope: "select"`
+    without opening a picker.
+-   Wait for settings writes to complete before remembering the selected preset
+    and reporting success. Report write failures and cancel switching when the
+    scope picker is dismissed.
+-   Document macOS/zsh and PowerShell usage, display presets, and window/profile
+    routing limitations.
+-   Add tests for URI parsing, preset application, command compatibility, and
+    failures, with isolated VS Code test settings.
+
 ## [0.12.0] - 2025-06-06
 
 -   ✨ feat: add `"_forceOverwrite"` property option to decide whether to

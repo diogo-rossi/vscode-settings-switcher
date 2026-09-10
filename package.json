@@ -12,7 +12,8 @@
     ],
     "icon": "images/icon.png",
     "activationEvents": [
-        "onCommand:vscode-settings-switcher.switchSettings"
+        "onCommand:vscode-settings-switcher.switchSettings",
+        "onUri"
     ],
     "main": "./out/index.js",
     "contributes": {
