@@ -9,6 +9,18 @@ const SCOPE_INFO = "settingsSwitcher.showScopeInfo";
 const CYCLER_INFO = "settingsSwitcher.showCyclerInfo";
 
 export async function switchSettings(context: ExtensionContext, args: CommandArgs | undefined) {
+    try {
+        await selectSettings(context, args);
+    } catch (error) {
+        reportSwitchError(error);
+    }
+}
+
+export function reportSwitchError(error: unknown) {
+    void window.showErrorMessage(`Settings Switcher: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+async function selectSettings(context: ExtensionContext, args: CommandArgs | undefined) {
     const config = workspace.getConfiguration();
     const toggleConfig = config.get(CONFIG_SECTION) as ToggleConfig | undefined;
 
@@ -28,17 +40,13 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
         group = majorSelection.label;
     }
 
-    if (!toggleConfig.hasOwnProperty(group)) {
+    if (!Object.prototype.hasOwnProperty.call(toggleConfig, group)) {
         window.showErrorMessage(`Group of settings "${group}" does not exist in setting "settingsSwitcher.lists" !`);
         return;
     }
 
-    let scope = toggleConfig[group]["_scope"] as unknown as string;
     const isCycler = toggleConfig[group]["_cycler"] as unknown as boolean;
-    const forceOverwrite = toggleConfig[group]["_forceOverwrite"] as unknown as boolean;
-
-    const name = group;
-    const items = getQuickPickItems(context, toggleConfig[group], group);
+    const items = getQuickPickItems(toggleConfig[group]);
 
     var definition = args.definition;
     var selection = getItemFromLabel(items, definition);
@@ -51,18 +59,50 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
     }
     if (!selection) return;
 
-    selection.newState = selection.name;
+    await applyPreset(context, group, selection.name, true);
+}
 
-    const { newState, store, configTarget } = selection;
-    const settings = toggleConfig[group][newState];
+/** Apply a named definition without falling back to interactive selection. */
+export async function applyPreset(
+    context: ExtensionContext,
+    group: string,
+    definition: string,
+    interactive = false
+) {
+    const config = workspace.getConfiguration();
+    const toggleConfig = config.get<ToggleConfig>(CONFIG_SECTION);
+    if (!toggleConfig || !Object.prototype.hasOwnProperty.call(toggleConfig, group)) {
+        throw new Error(`Group of settings "${group}" does not exist in "${CONFIG_SECTION}".`);
+    }
+    const setting = toggleConfig[group];
+    if (!setting || typeof setting !== "object" || Array.isArray(setting)) {
+        throw new Error(`Invalid group "${group}".`);
+    }
+    if (["_scope", "_cycler", "_forceOverwrite"].includes(definition) ||
+        !Object.prototype.hasOwnProperty.call(setting, definition)) {
+        throw new Error(`Definition "${definition}" does not exist in group "${group}".`);
+    }
+    const settings = setting[definition];
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+        throw new Error(`Invalid definition "${definition}" in group "${group}".`);
+    }
+    let scope = setting["_scope"] as unknown as string;
+    if (scope === "select") {
+        if (!interactive) throw new Error('URI switching does not support _scope: "select". Set the group scope explicitly.');
+        const chosenScope = await window.showQuickPick(["global", "local"]);
+        if (!chosenScope) return;
+        scope = chosenScope;
+    }
+    const configTarget = getConfigTargetForSection(`${CONFIG_SECTION}.${group}`) ?? ConfigurationTarget.Global;
+    // Remember selections where the group is defined, preserving existing cycling behavior.
+    const store = configTarget === ConfigurationTarget.Workspace ? context.workspaceState : context.globalState;
+    let scopeTarget = configTarget;
+    if (scope === "global" || scope === "user") scopeTarget = ConfigurationTarget.Global;
+    if (scope === "local" || scope === "workspace") scopeTarget = ConfigurationTarget.Workspace;
+    const forceOverwrite = setting["_forceOverwrite"] as unknown as boolean;
 
     for (const key in settings) {
         if (key === "description") continue;
-
-        let scopeTarget = configTarget;
-        if (scope === "select") scope = (await window.showQuickPick(["global", "local"])) as string;
-        if (scope === "global" || scope === "user") scopeTarget = ConfigurationTarget.Global;
-        if (scope === "local" || scope === "workspace") scopeTarget = ConfigurationTarget.Workspace;
 
         const val = settings[key];
         const currentConfig = configValueForTarget(key, scopeTarget);
@@ -82,34 +122,16 @@ export async function switchSettings(context: ExtensionContext, args: CommandArg
                     }
                 }
             } else {
-                window.showErrorMessage(
-                    "Settings Switcher error! Toggle configuration specified is a different type than the existing one."
-                );
-                return;
+                throw new Error(`Setting "${key}" has a different type than the existing value.`);
             }
         } else {
             newConfig = val;
         }
-        config.update(key, newConfig, scopeTarget);
-        store.update(name, newState);
+        await config.update(key, newConfig, scopeTarget);
     }
 
-    window.showInformationMessage("Updated selected settings");
-
-    // Use the console to output diagnostic information (console.log) and errors (console.error)
-    // This line of code will only be executed once when your extension is activated
-    console.log('Congratulations, your extension "vscode-settings-switcher" is now active!');
-
-    // The command has been defined in the package.json file
-    // Now provide the implementation of the command with registerCommand
-    // The commandId parameter must match the command field in package.json
-    // let disposable = commands.registerCommand('vscode-settings-switcher.helloWorld', () => {
-    //     // The code you place here will be executed every time your command is executed
-    //     // Display a message box to the user
-    //     window.showInformationMessage('Hello World from VSCode Settings Switcher!');
-    // });
-
-    // context.subscriptions.push(disposable);
+    await store.update(group, definition);
+    void window.showInformationMessage("Updated selected settings");
 }
 
 function configValueForTarget(configSection: string, target: ConfigurationTarget) {
@@ -130,27 +152,19 @@ function getConfigTargetForSection(configSection: string) {
     return data.workspaceValue !== undefined ? ConfigurationTarget.Workspace : ConfigurationTarget.Global;
 }
 
-function getQuickPickItems(context: ExtensionContext, setting: Setting, parent: string) {
+function getQuickPickItems(setting: Setting) {
     const items: RichQuickPickItem[] = [];
 
     for (const name in setting) {
         if (name === "_scope") continue;
         if (name === "_cycler") continue;
         if (name === "_forceOverwrite") continue;
-        const configTarget = getConfigTargetForSection(`${CONFIG_SECTION}.${parent}`) as ConfigurationTarget;
-
-        const store = configTarget === ConfigurationTarget.Workspace ? context.workspaceState : context.globalState;
-
-        const newState = "temp";
         const description = setting[name].description || "";
 
         items.push({
             label: name,
             description,
             name,
-            newState,
-            configTarget,
-            store,
         });
     }
 

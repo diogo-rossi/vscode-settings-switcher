@@ -358,6 +358,177 @@ save some time when doing actions to change settings:
    the definitions of any other chosen group. So, the second list of the default
    command call will not appear.
 
+## Switch from a shell with a URI
+
+Install and enable this modified extension in the VS Code environment that should
+receive the request. The URI authority must match the installed extension ID.
+This fork currently retains `rossidiogo.vscode-settings-switcher`; installing an
+unmodified Marketplace release with the same ID will not provide this feature.
+
+Add a `Display` group to your **User Settings JSON**. These example values are
+starting points; adjust them for your displays:
+
+```json
+{
+    "settingsSwitcher.lists": {
+        "Display": {
+            "_scope": "user",
+            "home": {
+                "window.zoomLevel": 0.5,
+                "editor.fontSize": 16,
+                "terminal.integrated.fontSize": 15
+            },
+            "office": {
+                "window.zoomLevel": 0,
+                "editor.fontSize": 14,
+                "terminal.integrated.fontSize": 14
+            },
+            "macbook": {
+                "window.zoomLevel": 0,
+                "editor.fontSize": 13,
+                "terminal.integrated.fontSize": 12
+            }
+        }
+    }
+}
+```
+
+The URL format is `vscode://rossidiogo.vscode-settings-switcher/switch/<group>/<definition>`.
+Both names are required and case-sensitive. Percent-encode each name when building
+URLs. Spaces, Unicode, and literal percent characters are supported; names
+containing `/` are not supported by this path interface. Queries, fragments,
+and extra path segments are rejected. Invalid requests show a VS Code error
+without opening a picker or changing settings.
+
+### macOS and zsh
+
+For a direct call:
+
+```sh
+open "vscode://rossidiogo.vscode-settings-switcher/switch/Display/home"
+```
+
+Add this function to `~/.zshrc` for `vscode-settings-switcher home`:
+
+```zsh
+vscode-settings-switcher() {
+    emulate -L zsh
+    local LC_ALL=C
+    if (( $# != 1 )) || [[ -z "$1" || "$1" == */* ]]; then
+        print -u2 'Usage: vscode-settings-switcher <preset> (nonempty, no /)'
+        return 2
+    fi
+    local preset="$1" encoded='' byte
+    local -i i
+    # Encode UTF-8 bytes, including literal percent signs, without extra tools.
+    for (( i = 1; i <= ${#preset}; i++ )); do
+        printf -v byte '%%%02X' "'${preset[i]}"
+        encoded+="$byte"
+    done
+    open "vscode://rossidiogo.vscode-settings-switcher/switch/Display/$encoded"
+}
+```
+
+```sh
+vscode-settings-switcher home
+vscode-settings-switcher office
+vscode-settings-switcher macbook
+```
+
+### PowerShell
+
+Use this function on Windows, or in PowerShell on macOS with VS Code's protocol
+handler registered. Add only the function definition below to `$PROFILE`:
+
+```powershell
+function Set-VSCodeDisplay {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Preset
+    )
+    if ($Preset.Contains('/')) {
+        throw 'Preset names containing / are not supported by this URI interface.'
+    }
+    $encoded = [Uri]::EscapeDataString($Preset)
+    Start-Process "vscode://rossidiogo.vscode-settings-switcher/switch/Display/$encoded"
+}
+```
+
+Run one of these examples when you want to switch presets. Keep these calls out
+of `$PROFILE` so they do not run at every shell startup:
+
+```powershell
+Set-VSCodeDisplay home
+Set-VSCodeDisplay office
+Set-VSCodeDisplay macbook
+```
+
+### Settings scope and window routing
+
+URI calls reuse the command's application logic, including merging objects,
+`_forceOverwrite`, and group scope rules. The example's `_scope: "user"` explicitly
+uses `ConfigurationTarget.Global`. Groups with workspace scope still write
+workspace settings. URI calls reject `_scope: "select"` because it requires a
+picker. The existing command and keybinding arguments retain their interactive
+and cycling behavior.
+
+User settings belong to the receiving VS Code environment and profile. This is
+not a broadcast to separate profiles, remote environments, or user-data
+directories. Workspace and language-specific settings may override user values.
+Use VS Code's **Apply Setting to all Profiles** action for settings you want to
+share across profiles. See [settings precedence](https://code.visualstudio.com/docs/configure/settings)
+and [profile settings](https://code.visualstudio.com/docs/configure/profiles).
+
+VS Code routes ordinary extension URIs to the topmost or last focused window.
+Focus the intended window before invoking the shell function, especially when
+windows use different profiles or remote connections. The handler runs in the
+extension host chosen by VS Code for that window; this feature does not change
+host placement or force local settings for remote windows. The extension must
+be installed and enabled in that environment.
+
+When VS Code is closed, the OS protocol handler launches it and VS Code chooses
+the receiving window. The extension activates through `onUri`. VS Code or the OS
+may display confirmation prompts. For Insiders, replace `vscode://` with
+`vscode-insiders://` and install the modified extension in Insiders.
+
+The shell command only submits the URL. Its exit status does not acknowledge
+preset completion; check VS Code's success or error notification. Settings are
+written sequentially, then the remembered selection is updated. If a write
+fails, earlier writes may remain. URI requests are queued within each extension
+host; there is no coordination across separate windows.
+
+This uses the supported [URI activation event](https://code.visualstudio.com/api/references/activation-events#onUri)
+and `window.registerUriHandler()`. There is no generic `code --command` bridge
+involved. Microsoft's [URI-handler sample](https://github.com/microsoft/vscode-extension-samples/blob/main/uri-handler-sample/src/extension.ts)
+also describes `env.asExternalUri()` for temporary window-specific links.
+This version uses ordinary last-focused-window routing and does not generate
+those links.
+
+### Testing and development
+
+Run `npm test` to compile, lint, and run the extension suite in VS Code with
+temporary user data, an empty workspace, and an isolated extensions directory.
+Tests cover parsing, command compatibility, scope, merging, failures, and queued
+requests. The real configuration test restores its settings before exit.
+
+An ordinary OS URL must not be assumed to reach an Extension Development Host.
+For an end-to-end check, package the fork as a VSIX and install it in a disposable
+VS Code environment. Check these scenarios using the example configuration:
+
+1. With one window open, invoke the URI before running any extension command.
+   Verify activation, the success notification, and the three User Settings values.
+2. With two windows open, focus each in turn and invoke different presets.
+   Confirm which window handles the request and verify workspace files are unchanged.
+3. With the test instance closed, invoke the URI and verify launch and application.
+4. Repeat with different profiles and a remote window. Inspect the actual settings
+   target instead of assuming it is shared with local windows.
+
+Do not close your normal working windows just to test cold starts. Use a separate
+OS session or a disposable VS Code installation with its own protocol registration
+when normal windows must stay open. Unit and extension-host tests do not verify
+the OS protocol handler, focus routing, or cross-platform shell behavior.
+
 ## Credits
 
 The code of this extension was largely based on the

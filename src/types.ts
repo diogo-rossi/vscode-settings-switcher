@@ -1,6 +1,4 @@
-import { ConfigurationTarget, QuickPickItem, Memento } from "vscode";
-
-export type OnOff = "on" | "off";
+import { QuickPickItem } from "vscode";
 
 export type Config = {
     description: string;
@@ -17,9 +15,6 @@ export type ToggleConfig = {
 
 export type RichQuickPickItem = QuickPickItem & {
     name: string;
-    newState: string;
-    configTarget: ConfigurationTarget;
-    store: Memento;
 };
 
 export type CommandArgs = {
